@@ -1,0 +1,8 @@
+{
+    "simulations": 3,
+    "time_steps": 252,
+    "time_frame": 1.0,
+    "initial_price": 100.0,
+    "drift": 0.05,
+    "volatility": 0.2
+}
