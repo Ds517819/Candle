@@ -55,6 +55,7 @@ DEFAULT_SETTINGS = {
     "time_steps": 252,      # number of price changes per stock
     "time_frame": 1.0,      # total simulated time in years
     "initial_price": 100.0, # starting price of each stock
+    "initial_balance": 10000.0, # starting balance of the player
     "drift": 0.05,          # expected annual growth rate
     "volatility": 0.20      # expected annual price fluctuation
 }
@@ -115,6 +116,10 @@ def load_settings():
 
         # always use 3 simulations
         settings["simulations"] = NUM_SIMULATIONS
+        # add initial balance if missing from older settings files
+        if "initial_balance" not in settings:
+            settings["initial_balance"] = DEFAULT_SETTINGS["initial_balance"]
+            save_settings(settings)
 
         # check for errors
         errors = validate_settings(settings)
@@ -220,6 +225,7 @@ def validate_settings(data):
     # decimal validation
     decimal_fields = {
         "initial_price": (0.000001, 1000000000),
+        "initial_balance": (0.0, 1000000000),
         "drift": (-1.0, 1.0),
         "volatility": (0.0, 5.0),
         "time_frame": (0.1, 10000.0)
@@ -413,6 +419,7 @@ def update_settings():
 
     for field in [
         "initial_price",
+        "initial_balance",
         "drift",
         "volatility",
         "time_frame"

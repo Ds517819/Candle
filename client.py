@@ -40,7 +40,7 @@ class GBMSettingsUI:
         self.root = root
 
         self.root.title("GBM Generation Settings")
-        self.root.geometry("550x600")
+        self.root.geometry("550x650")
         self.root.resizable(False, False)
 
         # store input widgets by their settings keys for loading and saving.
@@ -157,6 +157,7 @@ class GBMSettingsUI:
             ("time_steps", "Time Steps:", ""),
             ("time_frame", "Time Frame:", ""),
             ("initial_price", "Initial Price:", ""),
+            ("initial_balance", "Initial Balance:", ""),
             ("drift", "Drift:", ""),
             ("volatility", "Volatility:", "")
         ]
@@ -449,6 +450,9 @@ class GBMSettingsUI:
             "initial_price": float(
                 self.entries["initial_price"].get()
             ),
+            "initial_balance": float(
+                self.entries["initial_balance"].get()
+            ),
             "drift": float(
                 self.entries["drift"].get()
             ),
@@ -474,6 +478,7 @@ class GBMSettingsUI:
         decimal_fields = {
             "time_frame": (0.1, 10000.0),
             "initial_price": (0.000001, 1000000000),
+            "initial_balance": (0.0, 1000000000),
             "drift": (-1.0, 1.0),
             "volatility": (0.0, 5.0)
         }
@@ -568,6 +573,7 @@ class GBMSettingsUI:
         time_steps = settings["time_steps"]
         time_frame = settings["time_frame"]
         initial_price = settings["initial_price"]
+        
         drift = settings["drift"]
         volatility = settings["volatility"]
 

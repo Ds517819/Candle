@@ -10,8 +10,6 @@
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 
-    <script src="{{ url_for('static', filename='FastForward.js') }}"
-            defer></script>
 </head>
 
 <body>
@@ -29,9 +27,12 @@
         </div>
 
         <div id="graph-row">
-            <img id="graph"
-                 src="https://img.magnific.com/free-vector/dynamic-financial-chart-with-candlestick-patterns_1308-182619.jpg?semt=ais_hybrid&w=740&q=80">
+            <canvas id="graph"></canvas>
         </div>
+	
+	<div id="game-week">
+    	    Loading game...
+	</div>
 
         <div class="news-event">
             <div id="news-event-1">
@@ -47,7 +48,7 @@
 
             <div id="wallet-row">
                 <span>Balance:</span>
-                <span id="balance-amount">$10,999</span>
+                <span id="balance-amount">$0.00</span>
             </div>
 
             <!-- Stock 1 -->
@@ -114,5 +115,14 @@
 
         </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+
+    <script src="{{ url_for('static', filename='DataManager.js') }}"></script>
+
+    <script src="{{ url_for('static', filename='Graph.js') }}"></script>
+
+    <script src="{{ url_for('static', filename='FastForward.js') }}"></script>
+
 </body>
 </html>
