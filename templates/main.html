@@ -63,10 +63,10 @@
 
             <div class="owned-info">
                 <span class="stock-owned"
-                      id="stock-owned-1">3 owned</span>
+                      id="stock-owned-1">0 owned</span>
 
                 <span class="owned-stock-value"
-                      id="owned-stock-value-1">{$900}</span>
+                      id="owned-stock-value-1">$0.00</span>
             </div>
 
             <!-- Stock 2 -->
@@ -81,10 +81,10 @@
 
             <div class="owned-info">
                 <span class="stock-owned"
-                      id="stock-owned-2">4 owned</span>
+                      id="stock-owned-2">0 owned</span>
 
                 <span class="owned-stock-value"
-                      id="owned-stock-value-2">{$800}</span>
+                      id="owned-stock-value-2">$0.00</span>
             </div>
 
             <!-- Stock 3 -->
@@ -99,10 +99,10 @@
 
             <div class="owned-info">
                 <span class="stock-owned"
-                      id="stock-owned-3">2 owned</span>
+                      id="stock-owned-3">0 owned</span>
 
                 <span class="owned-stock-value"
-                      id="owned-stock-value-3">{$2674}</span>
+                      id="owned-stock-value-3">$0.00</span>
             </div>
 
             <div id="buy-sell-row">
@@ -113,6 +113,28 @@
                         id="sell-button">Sell</button>
             </div>
 
+            <!-- Buy/sell result or error message (set by FastForward.js) -->
+            <div id="trade-message"></div>
+
+        </div>
+    </div>
+
+    <!-- End of run popup (shown by endGame() in FastForward.js) -->
+    <div id="end-game-overlay" hidden>
+        <div id="end-game-card">
+            <h2>Finished</h2>
+
+            <div class="end-game-label">Final Score</div>
+            <div id="final-score">$0.00</div>
+            <div id="final-profit">+$0.00 (+0.00%)</div>
+
+            <div id="final-breakdown">
+                <div><span>Cash</span><span id="final-cash">$0.00</span></div>
+                <div><span>Stocks</span><span id="final-stocks">$0.00</span></div>
+                <div><span>Starting balance</span><span id="final-start">$0.00</span></div>
+            </div>
+
+            <button class="end-game-button" id="close-end-game">Close</button>
         </div>
     </div>
 

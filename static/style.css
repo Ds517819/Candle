@@ -175,3 +175,103 @@ button:disabled {
 /* * {
     outline: 1px solid rgba(255, 0, 0, 0.35);
 } */
+
+
+/* ----- END OF RUN POPUP ----- */
+
+#end-game-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0.55);
+    z-index: 10;
+}
+
+
+#end-game-overlay[hidden] {
+    display: none;
+}
+
+
+#end-game-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 90%;
+    max-width: 360px;
+    padding: 24px;
+    background-color: rgba(255, 255, 255, 0.95);
+    border-radius: 20px;
+    text-shadow: none;
+}
+
+
+#end-game-card h2 {
+    margin: 0 0 8px 0;
+}
+
+
+.end-game-label {
+    font-size: large;
+    color: #595959;
+}
+
+
+#final-score {
+    font-size: 3rem;
+    font-weight: bold;
+}
+
+
+#final-profit {
+    font-size: x-large;
+    color: green;
+}
+
+
+#final-profit.loss {
+    color: red;
+}
+
+
+#final-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    margin: 12px 0;
+    font-size: large;
+}
+
+
+#final-breakdown div {
+    display: flex;
+    justify-content: space-between;
+}
+
+
+.end-game-button {
+    width: 100%;
+    background-color: #595959;
+    color: white;
+    font-size: x-large;
+    padding: .75rem;
+    border-radius: 15px;
+}
+
+
+#trade-message {
+    min-height: 1.5em;
+    font-size: large;
+    font-weight: bold;
+    color: green;
+    text-align: center;
+}
+
+
+#trade-message.error {
+    color: red;
+}
