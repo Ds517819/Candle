@@ -36,6 +36,12 @@ if not API_TOKEN:
 # path to the settings and stock data JSON files
 SETTINGS_FILE = Path(__file__).with_name("Settings.json")
 STOCK_DATA_FILE = Path(__file__).with_name("StockData.json")
+LEADERBOARD_FILE = Path(__file__).with_name("Leaderboard.json")
+
+# leaderboard settings
+LEADERBOARD_SIZE = 10        # top 10 shown on the website
+MAX_LEADERBOARD_ENTRIES = 500 # max scores saved per day
+MAX_NAME_LENGTH = 16
 
 # fixed number of stock arrays and scheduler polling interval in seconds
 NUM_SIMULATIONS = 3
@@ -44,6 +50,7 @@ SCHEDULER_INTERVAL = 1
 # lock objects to ensure thread-safe access to settings and stock data
 SETTINGS_LOCK = threading.RLock()
 GENERATION_LOCK = threading.RLock()
+LEADERBOARD_LOCK = threading.RLock()
 
 
 # ----- DEFAULT SETTINGS ----- #
@@ -477,6 +484,174 @@ def get_stocks():
             "success": False,
             "message": "Stock data unavailable"
         }), 503
+
+
+# ----- LEADERBOARD ----- #
+'''
+    Saves player scores to Leaderboard.json, resets every day.
+    Each name only keeps their best score.
+'''
+
+# load today's leaderboard (new one if it's from a different day)
+def load_leaderboard():
+
+    with LEADERBOARD_LOCK:
+        today = datetime.now().date().isoformat()
+
+        if LEADERBOARD_FILE.exists():
+            try:
+                data = read_json(LEADERBOARD_FILE)
+                if data.get("date") == today and isinstance(data.get("scores"), list):
+                    return data
+
+            except (OSError, ValueError, AttributeError):
+                print("[Leaderboard] Existing leaderboard is invalid, starting a new one")
+
+        return {"date": today, "scores": []}
+
+
+# get today's starting balance from the stock data
+def todays_initial_balance():
+    try:
+        return float(ensure_daily_stocks()["settings"]["initial_balance"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return float(DEFAULT_SETTINGS["initial_balance"])
+
+
+# sort scores highest first and add profit/loss
+def top_scores(leaderboard):
+    scores = sorted(
+        leaderboard["scores"],
+        key=lambda entry: entry["score"],
+        reverse=True
+    )[:LEADERBOARD_SIZE]
+
+    initial_balance = todays_initial_balance()
+
+    results = []
+    for entry in scores:
+        profit = entry["score"] - initial_balance
+        results.append({
+            "name": entry["name"],
+            "score": entry["score"],
+            "profit": round(profit, 2),
+            "profit_percent": round(profit / initial_balance * 100, 2) if initial_balance > 0 else 0.0
+        })
+
+    return results
+
+
+# ----- GET LEADERBOARD ----- #
+'''
+    Handles GET /api/leaderboard and returns today's top scores.
+'''
+@app.route("/api/leaderboard", methods=["GET"])
+def get_leaderboard():
+
+    leaderboard = load_leaderboard()
+
+    response = jsonify({
+        "success": True,
+        "date": leaderboard["date"],
+        "scores": top_scores(leaderboard)
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# ----- SUBMIT SCORE ----- #
+'''
+    Handles POST /api/leaderboard, checks the name and score then saves it.
+'''
+@app.route("/api/leaderboard", methods=["POST"])
+def submit_score():
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Invalid JSON data"
+        }), 400
+
+    name = data.get("name")
+    score = data.get("score")
+
+    # check name
+    if not isinstance(name, str):
+        return jsonify({"success": False, "message": "Enter a name"}), 400
+
+    # remove extra spaces
+    name = " ".join(name.split())
+
+    if not 1 <= len(name) <= MAX_NAME_LENGTH:
+        return jsonify({
+            "success": False,
+            "message": f"Name must be 1 to {MAX_NAME_LENGTH} characters"
+        }), 400
+
+    # check score
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not math.isfinite(score)
+        or not 0 <= score <= 1e12
+    ):
+        return jsonify({"success": False, "message": "Invalid score"}), 400
+
+    score = round(float(score), 2)
+
+    with LEADERBOARD_LOCK:
+        leaderboard = load_leaderboard()
+
+        # only keep best score per name (not case sensitive)
+        existing = next(
+            (entry for entry in leaderboard["scores"]
+             if entry["name"].lower() == name.lower()),
+            None
+        )
+
+        if existing is None:
+            leaderboard["scores"].append({
+                "name": name,
+                "score": score,
+                "submitted_at": datetime.now().astimezone().isoformat()
+            })
+
+        elif score > existing["score"]:
+            existing["name"] = name
+            existing["score"] = score
+            existing["submitted_at"] = datetime.now().astimezone().isoformat()
+
+        # limit how many scores get saved
+        leaderboard["scores"] = sorted(
+            leaderboard["scores"],
+            key=lambda entry: entry["score"],
+            reverse=True
+        )[:MAX_LEADERBOARD_ENTRIES]
+
+        try:
+            write_json(LEADERBOARD_FILE, leaderboard)
+        except (OSError, ValueError) as error:
+            print("[Leaderboard] Error:", error)
+            return jsonify({
+                "success": False,
+                "message": "Unable to save score"
+            }), 500
+
+    # get player's rank
+    rank = next(
+        index + 1 for index, entry in enumerate(leaderboard["scores"])
+        if entry["name"].lower() == name.lower()
+    )
+
+    print(f"[Leaderboard] {name}: {score} (rank {rank})")
+
+    return jsonify({
+        "success": True,
+        "rank": rank,
+        "scores": top_scores(leaderboard)
+    })
 
 
 # ----- SERVER STATUS ----- #

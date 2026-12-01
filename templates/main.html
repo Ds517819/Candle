@@ -13,6 +13,8 @@
 </head>
 
 <body>
+    <div id="page-layout">
+
     <div id="main-container">
 
         <div id="fast-forward-row">
@@ -113,13 +115,24 @@
                         id="sell-button">Sell</button>
             </div>
 
-            <!-- Buy/sell result or error message (set by FastForward.js) -->
+            <!-- Buy/sell message -->
             <div id="trade-message"></div>
 
         </div>
+
     </div>
 
-    <!-- End of run popup (shown by endGame() in FastForward.js) -->
+    <!-- Leaderboard -->
+    <div id="leaderboard">
+        <h2>Today's Leaderboard</h2>
+        <ol id="leaderboard-list">
+            <li class="leaderboard-empty">Loading...</li>
+        </ol>
+    </div>
+
+    </div>
+
+    <!-- End game popup -->
     <div id="end-game-overlay" hidden>
         <div id="end-game-card">
             <h2>Finished</h2>
@@ -134,6 +147,14 @@
                 <div><span>Starting balance</span><span id="final-start">$0.00</span></div>
             </div>
 
+            <!-- Name input for leaderboard -->
+            <div id="name-row" hidden>
+                <label for="player-name">Name for the leaderboard</label>
+                <input type="text" id="player-name" maxlength="16" autocomplete="nickname">
+                <div id="share-message"></div>
+            </div>
+
+            <button class="end-game-button" id="share-score">Share Score</button>
             <button class="end-game-button" id="close-end-game">Close</button>
         </div>
     </div>
@@ -143,6 +164,8 @@
     <script src="{{ url_for('static', filename='DataManager.js') }}"></script>
 
     <script src="{{ url_for('static', filename='Graph.js') }}"></script>
+
+    <script src="{{ url_for('static', filename='Leaderboard.js') }}"></script>
 
     <script src="{{ url_for('static', filename='FastForward.js') }}"></script>
 

@@ -177,7 +177,7 @@ button:disabled {
 } */
 
 
-/* ----- END OF RUN POPUP ----- */
+/*end game popup*/
 
 #end-game-overlay {
     position: fixed;
@@ -274,4 +274,174 @@ button:disabled {
 
 #trade-message.error {
     color: red;
+}
+
+
+#share-score {
+    background-color: green;
+}
+
+
+/*leaderboard*/
+
+#page-layout {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+}
+
+
+#leaderboard {
+    position: fixed;   /*doesnt move when scrolling*/
+    top: 15px;
+    right: 24px;
+    width: 300px;
+    max-height: calc(100vh - 30px);
+    overflow-y: auto;
+    padding: 12px 20px;
+    box-sizing: border-box;
+    background-color: rgba(255, 255, 255, 0.85);
+    border-radius: 20px;
+    text-shadow: none;
+}
+
+
+#leaderboard h2 {
+    margin: 0 0 8px 0;
+    text-align: center;
+}
+
+
+#leaderboard-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: large;
+}
+
+
+#leaderboard-list li {
+    display: flex;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+
+#leaderboard-list li:last-child {
+    border-bottom: none;
+}
+
+
+.leaderboard-rank {
+    min-width: 2em;
+    font-weight: bold;
+}
+
+
+.leaderboard-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+
+#leaderboard-list li {
+    align-items: center;
+}
+
+
+/*score with P/L under it*/
+.leaderboard-result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    color: darkgreen;
+}
+
+
+.leaderboard-score {
+    font-weight: bold;
+}
+
+
+.leaderboard-profit {
+    font-size: small;
+}
+
+
+/*red if loss*/
+#leaderboard-list li.leaderboard-loss .leaderboard-result {
+    color: #c00000;
+}
+
+
+#leaderboard-list li.leaderboard-me {
+    background-color: rgba(0, 128, 0, 0.15);
+    border-radius: 6px;
+}
+
+
+#leaderboard-list li.leaderboard-empty {
+    justify-content: center;
+    color: #595959;
+}
+
+
+/*name input in popup*/
+
+#name-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+
+
+#name-row[hidden] {
+    display: none;
+}
+
+
+#player-name {
+    padding: 8px;
+    font-size: large;
+    border-radius: 8px;
+    border: 1px solid #595959;
+}
+
+
+#share-message {
+    min-height: 1.2em;
+    font-weight: bold;
+    color: green;
+    text-align: center;
+}
+
+
+#share-message.error {
+    color: red;
+}
+
+
+/*put leaderboard under the game if screen is too small*/
+@media (max-width: 1200px) {
+
+    #page-layout {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    #page-layout #main-container {
+        min-height: auto;
+    }
+
+    #leaderboard {
+        position: static;
+        width: 100%;
+        max-width: 500px;
+        max-height: none;
+        margin: 20px 0;
+    }
 }

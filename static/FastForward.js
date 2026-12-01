@@ -122,31 +122,31 @@ function setButtonsEnabled(enabled) {
 }
 
 
-// ----- BUY / SELL ----- //
+//buy and sell
 
-//read how many shares of a stock the player owns from the UI
+//get how many of a stock the player owns
 function getOwned(stock) {
     return parseInt(document.getElementById(`stock-owned-${stock}`).textContent) || 0;
 }
 
-//set how many shares of a stock the player owns in the UI
+//update owned amount in UI
 function setOwned(stock, amount) {
     document.getElementById(`stock-owned-${stock}`).textContent = `${amount} owned`;
 }
 
-//current price of a stock (1, 2 or 3)
+//get current price of stock 1, 2 or 3
 function getCurrentPrice(stock) {
     return [stock1, stock2, stock3][stock - 1];
 }
 
-//show a message under the buy/sell buttons (red for errors)
+//message under buy/sell buttons, red if error
 function showTradeMessage(message, isError) {
     const element = document.getElementById('trade-message');
     element.textContent = message;
     element.classList.toggle('error', isError);
 }
 
-//read the amount boxes, returns null (and shows an error) if anything typed is invalid
+//get amounts from input boxes, null if something is invalid
 function readTradeAmounts() {
 
     const amounts = [];
@@ -155,12 +155,12 @@ function readTradeAmounts() {
 
         const text = document.getElementById(`stock-amount-input-${stock}`).value.trim();
 
-        if (text === '') { //blank box means 0 of that stock
+        if (text === '') { //empty = 0
             amounts.push(0);
             continue;
         }
 
-        if (!/^\d+$/.test(text)) { //only whole numbers allowed
+        if (!/^\d+$/.test(text)) { //whole numbers only
             showTradeMessage(`PL${stock}: enter a whole number of shares`, true);
             return null;
         }
@@ -176,14 +176,14 @@ function readTradeAmounts() {
     return amounts;
 }
 
-//clear the amount boxes after a trade
+//clear inputs after buying/selling
 function clearTradeInputs() {
     for (let stock = 1; stock <= 3; stock++) {
         document.getElementById(`stock-amount-input-${stock}`).value = '';
     }
 }
 
-//buy the amounts typed in the boxes at the current prices
+//buy stocks at current price
 function buyStocks() {
 
     if (!gameReady || gameEnded) {
@@ -212,7 +212,7 @@ function buyStocks() {
         setOwned(stock, getOwned(stock) + amounts[stock - 1]);
     }
 
-    //round to cents so tiny decimal errors don't build up
+    //round to cents (floating point stuff)
     cashBalance = Math.round((cashBalance - totalCost) * 100) / 100;
 
     updateBalance();
@@ -221,7 +221,7 @@ function buyStocks() {
     showTradeMessage(`Bought for ${formatMoney(totalCost)}`, false);
 }
 
-//sell the amounts typed in the boxes at the current prices
+//sell stocks at current price
 function sellStocks() {
 
     if (!gameReady || gameEnded) {
@@ -272,7 +272,7 @@ document.getElementById('fast-forward-button-3').addEventListener('click', funct
 });
 
 
-//format a number as US dollars, e.g. 10234.5 -> "$10,234.50"
+//format number as $x,xxx.xx
 function formatMoney(value) {
     return value.toLocaleString('en-US', {
         style: 'currency',
@@ -281,10 +281,10 @@ function formatMoney(value) {
 }
 
 
-//calculate the player's final score: cash on hand + value of stocks owned at final prices
+//final score = cash + value of owned stocks
 function calculateFinalScore() {
 
-    //make sure the portfolio value uses the final week's prices
+    //make sure portfolio uses final prices
     updatePortfolio();
 
     const finalScore = cashBalance + portfolioBalance;
@@ -301,7 +301,7 @@ function calculateFinalScore() {
 }
 
 
-//show the end of run popup with the final score breakdown
+//show end game popup with final score
 function showEndGameScreen(result) {
 
     const sign = result.profit >= 0 ? '+' : '-';
@@ -323,16 +323,172 @@ function showEndGameScreen(result) {
 }
 
 
-//let the player close the popup to look at the final graph
+//close popup so player can see the graph
 document.getElementById('close-end-game').addEventListener('click', function() {
     document.getElementById('end-game-overlay').hidden = true;
 });
 
 
-let finalResult = null; //saved so the share button and leaderboard can use it
+let finalResult = null; //used by share button + leaderboard
 
 
-function endGame() { //runs once internal clock reaches the last week
+//share score
+
+let submittedName = null; //null until score is submitted
+let submittedRank = null; //rank from server
+
+
+//text that gets copied when sharing
+function buildShareText(result) {
+
+    const sign = result.profit >= 0 ? '+' : '-';
+    const icon = result.profit >= 0 ? '📈' : '📉';
+
+    const lines = [`Candle ${dataManager.stockData.date} ${icon}`];
+
+    if (submittedName) {
+        lines.push(`${submittedName}: #${submittedRank} today`);
+    }
+
+    return [
+        ...lines,
+        `Final score: ${formatMoney(result.finalScore)}`,
+        `${sign}${formatMoney(Math.abs(result.profit))} (${sign}${Math.abs(result.profitPercent).toFixed(2)}%)`,
+        `Play at ${window.location.origin}`
+    ].join('\n');
+}
+
+//copy to clipboard (navigator.clipboard doesnt work on http so use execCommand as backup)
+async function copyToClipboard(text) {
+
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (error) {
+            //try other way
+        }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } catch (error) {
+        copied = false;
+    }
+
+    document.body.removeChild(textarea);
+    return copied;
+}
+
+//save name so it autofills next time
+function getSavedName() {
+    try {
+        return localStorage.getItem('candlePlayerName') || '';
+    } catch (error) {
+        return '';
+    }
+}
+
+function saveName(name) {
+    try {
+        localStorage.setItem('candlePlayerName', name);
+    } catch (error) {
+        //localStorage blocked, just dont save it
+    }
+}
+
+function showShareMessage(message, isError) {
+    const element = document.getElementById('share-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+//copy share text, button says Copied! for 2 sec
+async function copyShareText(button) {
+
+    const copied = await copyToClipboard(buildShareText(finalResult));
+
+    button.textContent = copied ? 'Copied!' : 'Could not copy';
+
+    setTimeout(function() {
+        button.textContent = 'Share Score';
+    }, 2000);
+}
+
+//share btn - first click asks for name, second submits + copies, after that just copies
+document.getElementById('share-score').addEventListener('click', async function() {
+
+    if (!finalResult) {
+        return;
+    }
+
+    const button = this;
+    const nameRow = document.getElementById('name-row');
+    const nameInput = document.getElementById('player-name');
+
+    //already submitted
+    if (submittedName) {
+        await copyShareText(button);
+        return;
+    }
+
+    //first click show name input
+    if (nameRow.hidden) {
+        nameRow.hidden = false;
+        nameInput.value = getSavedName();
+        nameInput.focus();
+        button.textContent = 'Submit & Share';
+        return;
+    }
+
+    const name = nameInput.value.trim();
+
+    if (name === '') {
+        showShareMessage('Enter a name first', true);
+        nameInput.focus();
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Submitting...';
+
+    try {
+        submittedRank = await leaderboard.submit(name, finalResult.finalScore);
+        submittedName = name;
+        saveName(name);
+
+        nameInput.disabled = true;
+        showShareMessage(`You're #${submittedRank} today!`, false);
+
+        await copyShareText(button);
+
+    } catch (error) {
+        showShareMessage(error.message, true);
+        button.textContent = 'Submit & Share';
+
+    } finally {
+        button.disabled = false;
+    }
+});
+
+//enter key submits
+document.getElementById('player-name').addEventListener('keydown', function(event) {
+    if (event.key === 'Enter') {
+        document.getElementById('share-score').click();
+    }
+});
+
+
+function endGame() { //runs once internal clock reaches the end
 
     gameEnded = true;
 
@@ -353,6 +509,9 @@ async function initializeGame() {
 
     //disable buttons until the stock data has been loaded
     setButtonsEnabled(false);
+
+    //load leaderboard
+    leaderboard.load();
 
     try {
         //retrieve stock data from the server
