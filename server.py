@@ -14,6 +14,7 @@ from datetime import datetime
 from flask import Flask, request, jsonify, render_template, send_file
 
 from gbm import generate_stocks
+from events import generate_events, pick_stock_names, EVENTS_VERSION
 
 
 # ----- SERVER CONFIGURATION ----- #
@@ -385,6 +386,26 @@ def validate_settings(data):
 
     return errors
 
+# ----- GENERATE NEWS EVENTS ----- #
+'''
+    Creates the day's news events from the stock prices (see events.py).
+    If event generation fails, the game still runs with no news.
+'''
+def safe_generate_events(stock_data):
+
+    # record which event rules were used (so they are not rebuilt on every request)
+    stock_data["events_version"] = EVENTS_VERSION
+
+    try:
+        events = generate_events(
+            stock_data["settings"], stock_data["prices"], stock_data["names"]
+        )
+        print("[News] Events generated:", len(events))
+        return events
+
+    except Exception as error:
+        print("[News] Error:", error)
+        return []
 
 # ----- GENERATE DAILY STOCK DATA ----- #
 '''
@@ -419,7 +440,11 @@ def generate_daily_stocks():
             "time": time_array.tolist(),
             "prices": prices.tolist()
         }
-
+        # pick random stock names
+        stock_data["names"] = pick_stock_names()
+        # create news events that match the generated prices
+        stock_data["events"] = safe_generate_events(stock_data)
+        
         # save generated data
         write_json(STOCK_DATA_FILE, stock_data)
         archive_settings(stock_data)
@@ -464,6 +489,15 @@ def ensure_daily_stocks():
                 ):
                     if not (ARCHIVE_DIR / today / "DailySettings.txt").exists():
                         archive_settings(data)
+                        needs_update = False
+                    # older stock data has no names yet then pick today's names
+                    if "names" not in data:
+                        data["names"] = pick_stock_names()
+                        needs_update = True
+                    # rebuild events if they are missing or the event rules changed
+                    if needs_update or data.get("events_version") != EVENTS_VERSION:
+                        data["events"] = safe_generate_events(data)
+                        write_json(STOCK_DATA_FILE, data)
                     return data
 
             except (OSError, ValueError, KeyError, TypeError):
