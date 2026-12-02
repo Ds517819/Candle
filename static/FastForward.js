@@ -72,6 +72,9 @@ function updateDisplay() { //update stock prices, portfolio, graph, and current 
     //reveal more of the graph based on the current week
     stockGraph.update(internalClock);
 
+    //show the news headlines that have happened by the current week
+    newsFeed.update(internalClock);
+
     //update the current week displayed to the player
     document.getElementById('game-week').textContent =
         `Week ${internalClock} / ${TOTAL_WEEKS}`;
@@ -134,6 +137,19 @@ function setOwned(stock, amount) {
     document.getElementById(`stock-owned-${stock}`).textContent = `${amount} owned`;
 }
 
+//get today's name of stock 1, 2 or 3
+function getStockName(stock) {
+    const names = dataManager.getStockNames();
+    return names[stock - 1];
+}
+
+//put today's stock names next to the prices
+function showStockNames() {
+    for (let stock = 1; stock <= 3; stock++) {
+        document.getElementById('stock-name-' + stock).textContent = getStockName(stock);
+    }
+}
+
 //get current price of stock 1, 2 or 3
 function getCurrentPrice(stock) {
     return [stock1, stock2, stock3][stock - 1];
@@ -161,7 +177,7 @@ function readTradeAmounts() {
         }
 
         if (!/^\d+$/.test(text)) { //whole numbers only
-            showTradeMessage(`PL${stock}: enter a whole number of shares`, true);
+            showTradeMessage(`${getStockName(stock)}: enter a whole number of shares`, true);
             return null;
         }
 
@@ -235,7 +251,7 @@ function sellStocks() {
 
     for (let stock = 1; stock <= 3; stock++) {
         if (amounts[stock - 1] > getOwned(stock)) {
-            showTradeMessage(`You only own ${getOwned(stock)} PL${stock}`, true);
+            showTradeMessage(`You only own ${getOwned(stock)} ${getStockName(stock)}`, true);
             return;
         }
     }
@@ -520,6 +536,9 @@ async function initializeGame() {
         //set the game duration based on the timeframe
         TOTAL_WEEKS = dataManager.totalWeeks;
 
+        //show today's stock names
+        showStockNames();
+        
         //retrieve the starting balance set by the admin
         initialBalance = dataManager.getInitialBalance();
 
