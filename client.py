@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
 import requests
 import numpy as np
@@ -13,7 +13,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     Defines the default server address, request timeout, fixed number of
     simulations, and graph colors.
 '''
-DEFAULT_HOST = "127.0.0.1"
+DEFAULT_HOST = "199.17.161.91"
 DEFAULT_PORT = "5000"
 
 NUM_SIMULATIONS = 3
@@ -23,12 +23,12 @@ REQUEST_TIMEOUT = 10
 COLORS = ["green", "blue", "orange"]
 
 
-# ----- GBM SETTINGS UI ----- #
+# ----- CANDLES SETTINGS UI ----- #
 '''
     Contains the Data Manager interface and the functions used to communicate
     with the server and display stock graphs.
 '''
-class GBMSettingsUI:
+class CandlesManagementUI:
 
     # ----- INITIALIZE INTERFACE ----- #
     '''
@@ -39,8 +39,8 @@ class GBMSettingsUI:
         # store the main window and configure its title, size, and resizing behavior.
         self.root = root
 
-        self.root.title("GBM Generation Settings")
-        self.root.geometry("550x650")
+        self.root.title("Candles Management Menu")
+        self.root.geometry("550x810")
         self.root.resizable(False, False)
 
         # store input widgets by their settings keys for loading and saving.
@@ -55,8 +55,8 @@ class GBMSettingsUI:
         self.root.protocol( "WM_DELETE_WINDOW", self.exit_application )
 
         # Tkinter variables keep the connection inputs linked to their current text.
-        self.host = tk.StringVar()
-        self.port = tk.StringVar()
+        self.host = tk.StringVar(value=DEFAULT_HOST)
+        self.port = tk.StringVar(value=DEFAULT_PORT)
         self.token = tk.StringVar()
 
         # store the status message displayed at the bottom of the UI.
@@ -67,7 +67,7 @@ class GBMSettingsUI:
         # (Title) label at the top of the window
         ttk.Label(
             self.root,
-            text="GBM Generation Settings",
+            text="Candles Management Menu",
             font=("Arial", 18, "bold")
         ).pack(pady=15)
 
@@ -122,25 +122,35 @@ class GBMSettingsUI:
             show="*"
         ).grid(row=2, column=1, sticky="ew", padx=10)
 
-        ttk.Button(
-            connection_frame,
-            text="Connect",
-            command=self.connect
-        ).grid(
+        # create a frame to position the connect and exit buttons side by side
+        connection_buttons = ttk.Frame(connection_frame)
+
+        connection_buttons.grid(
             row=3,
             column=0,
             columnspan=2,
             pady=10
         )
 
-        # ----- GBM SETTINGS ----- #
+        ttk.Button(
+            connection_buttons,
+            text="Connect",
+            command=self.connect
+        ).pack(side="left", padx=5)
+
+        ttk.Button(
+            connection_buttons,
+            text="Exit",
+            command=self.exit_application
+        ).pack(side="left", padx=5)
+        # ----- CANDLES SETTINGS ----- #
         '''
-            Creates editable input fields for the five GBM settings and stores
+            Creates editable input fields for the five candles settings and stores
             references to them for later use.
         '''
         settings_frame = ttk.LabelFrame(
             self.root,
-            text="GBM Settings",
+            text="Candles Settings",
             padding=15
         )
 
@@ -262,18 +272,63 @@ class GBMSettingsUI:
         )
         self.action_buttons.append(button)
 
-        ttk.Button(
+        button = ttk.Button(
             button_frame,
-            text="Exit",
-            command=self.exit_application
-        ).grid(
+            text="Download Terminal Log",
+            command=lambda: self.download_server_data("terminal", "Server.log")
+        )
+        button.grid(
             row=2,
+            column=0,
+            padx=5,
+            pady=5,
+            sticky="ew"
+        )
+        self.action_buttons.append(button)
+
+        button = ttk.Button(
+            button_frame,
+            text="Download Daily Settings",
+            command=lambda: self.download_server_data("settings", "DailySettings.txt")
+        )
+        button.grid(
+            row=2,
+            column=1,
+            padx=5,
+            pady=5,
+            sticky="ew"
+        )
+        self.action_buttons.append(button)
+
+        button = ttk.Button(
+            button_frame,
+            text="Download Leaderboard",
+            command=lambda: self.download_server_data("leaderboard", "Leaderboard.txt")
+        )
+        button.grid(
+            row=3,
             column=0,
             columnspan=2,
             padx=5,
             pady=5,
             sticky="ew"
         )
+        self.action_buttons.append(button)
+
+        # select the archive date used by all three download buttons
+        archive_frame = ttk.Frame(button_frame)
+        archive_frame.grid(row=4, column=0, columnspan=2, sticky="ew", padx=5, pady=5)
+        archive_frame.columnconfigure(1, weight=1)
+        ttk.Label(archive_frame, text="Download Date:").grid(row=0, column=0, sticky="w")
+        self.archive_date = tk.StringVar(value="Today")
+        self.archive_selector = ttk.Combobox(
+            archive_frame,
+            textvariable=self.archive_date,
+            values=["Today"],
+            state="disabled",
+            postcommand=self.load_archive_dates
+        )
+        self.archive_selector.grid(row=0, column=1, sticky="ew", padx=10)
 
         # ----- STATUS BAR ----- #
         '''
@@ -303,6 +358,10 @@ class GBMSettingsUI:
     '''
     def set_connected(self, connected):
         self.connected = connected
+        self.archive_selector.configure(state="readonly" if connected else "disabled")
+        if not connected:
+            self.archive_date.set("Today")
+            self.archive_selector.configure(values=["Today"])
         for button in self.action_buttons:
             button.configure(state="normal" if connected else "disabled")
 
@@ -547,6 +606,83 @@ class GBMSettingsUI:
         except ( requests.RequestException, ValueError, KeyError, TypeError, OverflowError ) as error:
             self.status.set("Unable to save settings")
             messagebox.showerror( "Settings Error", str(error) )
+
+
+    # ----- LOAD ARCHIVE DATES ----- #
+    '''
+        Retrieves the available archive dates whenever the date selector opens.
+    '''
+    def load_archive_dates(self):
+        if not self.connected:
+            return
+        try:
+            response = requests.get(
+                self.get_url() + "/api/download/dates",
+                headers=self.get_headers(),
+                timeout=REQUEST_TIMEOUT
+            )
+            if response.status_code in (401, 403):
+                self.set_connected(False)
+            response.raise_for_status()
+            dates = ["Today"] + response.json()["dates"]
+            self.archive_selector.configure(values=dates)
+            if self.archive_date.get() not in dates:
+                self.archive_date.set("Today")
+        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+            self.status.set("Unable to load archive dates")
+            messagebox.showerror("Archive Error", str(error))
+
+
+    # ----- DOWNLOAD SERVER DATA ----- #
+    '''
+        Downloads the selected server file after authentication and allows
+        the administrator to choose where to save it locally.
+    '''
+    def download_server_data(self, data_type, filename):
+        if not self.require_connection():
+            return
+
+        # ask where to save the downloaded file
+        day = self.archive_date.get()
+        if day != "Today":
+            filename = day + "_" + filename
+        extension = ".log" if data_type == "terminal" else ".txt"
+        path = filedialog.asksaveasfilename(
+            parent=self.root,
+            initialfile=filename,
+            defaultextension=extension,
+            filetypes=[("Log files", "*.log")] if data_type == "terminal" else [("Text files", "*.txt"), ("Log files", "*.log")]
+        )
+
+        if not path:
+            return
+
+        try:
+            response = requests.get(
+                self.get_url() + "/api/download/" + data_type,
+                params={"date": "today" if day == "Today" else day},
+                headers=self.get_headers(),
+                timeout=REQUEST_TIMEOUT
+            )
+
+            if response.status_code in (401, 403):
+                self.set_connected(False)
+
+            response.raise_for_status()
+
+            # only write a successful file download to the selected location
+            if "attachment" not in response.headers.get("Content-Disposition", ""):
+                raise ValueError("Server did not return a downloadable file")
+
+            with open(path, "wb") as file:
+                file.write(response.content)
+
+            self.status.set("Download saved successfully")
+            messagebox.showinfo("Download Complete", f"File saved to:\n{path}")
+
+        except (requests.RequestException, OSError, ValueError) as error:
+            self.status.set("Unable to download server data")
+            messagebox.showerror("Download Error", str(error))
 
 
     # ----- CLOSE EXISTING GRAPH ----- #
@@ -875,7 +1011,7 @@ class GBMSettingsUI:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = GBMSettingsUI(root)
+    app = CandlesManagementUI(root)
     # process GUI events until the main window is closed.
     root.mainloop()
     

@@ -5,11 +5,13 @@ import math
 import time
 import tempfile
 import threading
+import sys
 
+from io import BytesIO
 from pathlib import Path
 from datetime import datetime
 
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, send_file
 
 from gbm import generate_stocks
 
@@ -37,6 +39,8 @@ if not API_TOKEN:
 SETTINGS_FILE = Path(__file__).with_name("Settings.json")
 STOCK_DATA_FILE = Path(__file__).with_name("StockData.json")
 LEADERBOARD_FILE = Path(__file__).with_name("Leaderboard.json")
+SERVER_LOG_FILE = Path(__file__).with_name("Server.log")
+ARCHIVE_DIR = Path(__file__).with_name("Archives")
 
 # leaderboard settings
 LEADERBOARD_SIZE = 10        # top 10 shown on the website
@@ -51,6 +55,36 @@ SCHEDULER_INTERVAL = 1
 SETTINGS_LOCK = threading.RLock()
 GENERATION_LOCK = threading.RLock()
 LEADERBOARD_LOCK = threading.RLock()
+LOG_LOCK = threading.RLock()
+
+
+# ----- SERVER TERMINAL LOG ----- #
+'''
+    Copies server terminal output to a persistent log file while continuing
+    to display it in the terminal.
+'''
+class TerminalLog:
+
+    def __init__(self, terminal, log_file):
+        self.terminal = terminal
+        self.log_file = log_file
+
+    def write(self, text):
+        with LOG_LOCK:
+            self.terminal.write(text)
+            # write directly into the current day's log so midnight cannot erase it
+            folder = archive_folder(datetime.now().date().isoformat())
+            with open(folder / "Server.log", "a", encoding="utf-8") as file:
+                file.write(text)
+        return len(text)
+
+    def flush(self):
+        with LOG_LOCK:
+            self.terminal.flush()
+
+
+    def __getattr__(self, name):
+        return getattr(self.terminal, name)
 
 
 # ----- DEFAULT SETTINGS ----- #
@@ -98,6 +132,99 @@ def write_json(file_path, data):
         # remove any temporary file left behind if writing fails
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+# ----- DAILY ARCHIVES ----- #
+'''
+    Stores readable daily snapshots in date-based folders. Settings and scores
+    are saved as they change, and logs are separated by the server calendar date.
+'''
+def archive_folder(day):
+    # accept only canonical calendar dates, never arbitrary paths
+    if datetime.strptime(day, "%Y-%m-%d").date().isoformat() != day:
+        raise ValueError("Invalid archive date")
+    folder = ARCHIVE_DIR / day
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def write_archive(day, filename, content):
+    # replace completed snapshots atomically
+    folder = archive_folder(day)
+    fd, temp_path = tempfile.mkstemp(dir=folder, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(content)
+        os.replace(temp_path, folder / filename)
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def settings_text(data):
+    # format the daily settings as readable text
+    lines = [
+        "DAILY SETTINGS",
+        "=" * 45,
+        f"Date: {data['date']}",
+        f"Generated at: {data['generated_at']}",
+        ""
+    ]
+    for field, value in data["settings"].items():
+        lines.append(f"{field.replace('_', ' ').title()}: {value}")
+
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+
+def leaderboard_text(data):
+    # format all saved leaderboard entries as readable text
+    lines = [
+        "DAILY LEADERBOARD",
+        "=" * 45,
+        f"Date: {data['date']}",
+        f"Total entries: {len(data['scores'])}",
+        ""
+    ]
+    for rank, entry in enumerate(sorted(data["scores"], key=lambda entry: entry["score"], reverse=True), start=1):
+        lines.extend([
+            f"Rank: {rank}",
+            f"Name: {entry['name']}",
+            f"Score: ${entry['score']:,.2f}",
+            f"Submitted at: {entry['submitted_at']}",
+            "-" * 45
+        ])
+
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+
+def archive_settings(data):
+    folder = archive_folder(data["date"])
+    write_archive(data["date"], "DailySettings.txt", settings_text(data))
+    # create an empty leaderboard for days with no submitted scores
+    with LEADERBOARD_LOCK:
+        if not (folder / "Leaderboard.txt").exists():
+            write_archive(data["date"], "Leaderboard.txt", leaderboard_text({"date": data["date"], "scores": []}))
+
+
+def archive_leaderboard(data):
+    write_archive(data["date"], "Leaderboard.txt", leaderboard_text(data))
+
+
+@app.route("/api/download/dates", methods=["GET"])
+def download_dates():
+    # list only valid dated folders, newest first
+    dates = []
+    if ARCHIVE_DIR.exists():
+        for folder in ARCHIVE_DIR.iterdir():
+            if folder.is_dir():
+                try:
+                    if datetime.strptime(folder.name, "%Y-%m-%d").date().isoformat() == folder.name:
+                        dates.append(folder.name)
+                except ValueError:
+                    pass
+    return jsonify({"success": True, "dates": sorted(dates, reverse=True)})
 
 
 # ----- LOAD SETTINGS ----- #
@@ -163,7 +290,8 @@ def save_settings(settings):
 def authenticate():
     # Only administrator settings require authentication.
     # Players can request stock data without the admin token.
-    if request.path != "/api/settings":
+    # Downloads also require the administrator token.
+    if request.path != "/api/settings" and not request.path.startswith("/api/download/"):
         return
 
     # retrieve the bearer token supplied in the HTTP request
@@ -294,6 +422,7 @@ def generate_daily_stocks():
 
         # save generated data
         write_json(STOCK_DATA_FILE, stock_data)
+        archive_settings(stock_data)
 
         print("[GBM] Generation complete")
         print("[GBM] Date:", stock_data["date"])
@@ -319,6 +448,7 @@ def ensure_daily_stocks():
         # compare dates using the server local calendar date
         today = datetime.now().date().isoformat()
 
+        data = None
         if STOCK_DATA_FILE.exists():
             try:
                 data = read_json(STOCK_DATA_FILE)
@@ -332,10 +462,19 @@ def ensure_daily_stocks():
                         for stock in data["prices"]
                     )
                 ):
+                    if not (ARCHIVE_DIR / today / "DailySettings.txt").exists():
+                        archive_settings(data)
                     return data
 
             except (OSError, ValueError, KeyError, TypeError):
                 print("[GBM] Existing stock data is invalid")
+
+        # preserve the previous day's settings before replacing stock data
+        if isinstance(data, dict) and "date" in data and "settings" in data and "generated_at" in data:
+            archive_settings(data)
+
+        # preserve the previous leaderboard even if no players have joined today
+        load_leaderboard()
 
         # generate if the file is missing or outdated
         return generate_daily_stocks()
@@ -501,11 +640,13 @@ def load_leaderboard():
         if LEADERBOARD_FILE.exists():
             try:
                 data = read_json(LEADERBOARD_FILE)
-                if data.get("date") == today and isinstance(data.get("scores"), list):
-                    return data
-
             except (OSError, ValueError, AttributeError):
                 print("[Leaderboard] Existing leaderboard is invalid, starting a new one")
+            else:
+                if isinstance(data, dict) and isinstance(data.get("scores"), list) and "date" in data:
+                    archive_leaderboard(data)
+                    if data.get("date") == today:
+                        return data
 
         return {"date": today, "scores": []}
 
@@ -632,6 +773,7 @@ def submit_score():
 
         try:
             write_json(LEADERBOARD_FILE, leaderboard)
+            archive_leaderboard(leaderboard)
         except (OSError, ValueError) as error:
             print("[Leaderboard] Error:", error)
             return jsonify({
@@ -652,6 +794,64 @@ def submit_score():
         "rank": rank,
         "scores": top_scores(leaderboard)
     })
+
+
+# ----- DOWNLOAD SERVER DATA ----- #
+'''
+    Returns administrator-only downloads of the server terminal log, the
+    settings used to generate today's stocks, and today's saved leaderboard.
+'''
+@app.route("/api/download/<data_type>", methods=["GET"])
+def download_server_data(data_type):
+
+    try:
+        # select today's data or a previously archived date
+        day = request.args.get("date", "today")
+        today = datetime.now().date().isoformat()
+        if day == "today":
+            day = today
+        try:
+            if datetime.strptime(day, "%Y-%m-%d").date().isoformat() != day:
+                raise ValueError("Invalid archive date")
+        except ValueError:
+            return jsonify({"success": False, "message": "Invalid archive date"}), 400
+
+        filenames = {"terminal": "Server.log", "settings": "DailySettings.txt", "leaderboard": "Leaderboard.txt"}
+        if data_type not in filenames:
+            return jsonify({"success": False, "message": "Unknown download type"}), 404
+
+        if day == today:
+            if data_type == "settings":
+                ensure_daily_stocks()
+            elif data_type == "leaderboard":
+                with LEADERBOARD_LOCK:
+                    archive_leaderboard(load_leaderboard())
+
+        path = ARCHIVE_DIR / day / filenames[data_type]
+        if not path.is_file():
+            return jsonify({"success": False, "message": "No file available for this date"}), 404
+
+        # copy the requested data into memory before sending the download
+        with LOG_LOCK:
+            content = path.read_bytes()
+        filename = day + "_" + filenames[data_type]
+        mimetype = "text/plain"
+
+        response = send_file(
+            BytesIO(content),
+            mimetype=mimetype,
+            as_attachment=True,
+            download_name=filename
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("[Download] Error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Unable to download server data"
+        }), 500
 
 
 # ----- SERVER STATUS ----- #
@@ -687,6 +887,10 @@ def home():
 '''
 if __name__ == "__main__":
 
+    # save terminal output and errors without hiding them from the terminal
+    sys.stdout = TerminalLog(sys.stdout, None)
+    sys.stderr = TerminalLog(sys.stderr, None)
+
     print("=" * 45)
     print("GBM Settings Server Started")
     print("=" * 45)
@@ -699,6 +903,7 @@ if __name__ == "__main__":
 
     # generate today's stock data if necessary
     ensure_daily_stocks()
+    load_leaderboard()
 
     # start background midnight scheduler
     scheduler_thread = threading.Thread(
