@@ -445,3 +445,37 @@ button:disabled {
         margin: 20px 0;
     }
 }
+
+
+/*news events*/
+
+.news-event {
+    width: 100%;
+    box-sizing: border-box;
+    gap: 6px;
+}
+
+#news-title {
+    font-weight: bold;
+}
+
+.news-item {
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-align: center;
+}
+
+.news-new {
+    background-color: #fff3b0;
+}
+
+.news-new .news-headline::before {
+    content: "NEW: ";
+    font-weight: bold;
+    color: #b00000;
+}
+
+.news-empty {
+    text-align: center;
+    color: #333;
+}
