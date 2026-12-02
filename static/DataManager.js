@@ -4,6 +4,16 @@ class DataManager {
         this.stockData = null;
         this.totalWeeks = 0;
     }
+    
+    // Retrieve today's stock names, pl1-pl3 are just placeholders and backups until data comes in
+    getStockNames() {
+
+        if (this.stockData && this.stockData.names) {
+            return this.stockData.names;
+        }
+
+        return ["PL1", "PL2", "PL3"];
+    }
 
     // Retrieve today's stock data from the server
     async loadStocks() {
