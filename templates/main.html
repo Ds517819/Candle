@@ -36,13 +36,10 @@
     	    Loading game...
 	</div>
 
-        <div class="news-event">
-            <div id="news-event-1">
-                The Lynx have won the 2027 WNBA Finals!
-            </div>
+            <div id="news-title">Market News</div>
 
-            <div id="news-info-1">
-                25 Oct 18:45
+            <div id="news-list">
+                <div class="news-empty">Loading news...</div>
             </div>
         </div>
 
@@ -165,6 +162,8 @@
 
     <script src="{{ url_for('static', filename='Graph.js') }}"></script>
 
+    <script src="{{ url_for('static', filename='NewsEvents.js') }}"></script>
+	
     <script src="{{ url_for('static', filename='Leaderboard.js') }}"></script>
 
     <script src="{{ url_for('static', filename='FastForward.js') }}"></script>
