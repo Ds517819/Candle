@@ -11,11 +11,13 @@ class StockGraph {
         const canvas = document.getElementById("graph");
 
         const datasets = [];
+        
+        const names = dataManager.getStockNames(); 
 
         for (let i = 0; i < 3; i++) {
 
             datasets.push({
-                label: `PL${i + 1}`,
+                label: names[i],
                 data: [],
                 borderColor: this.colors[i],
                 backgroundColor: this.colors[i],
